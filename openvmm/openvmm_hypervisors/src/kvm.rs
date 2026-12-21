@@ -46,6 +46,18 @@ impl hypervisor_resources::HypervisorProbe for KvmProbe {
         let kvm = virt_kvm::Kvm::from_kvm(kvm.into())?;
         Ok(kvm.cpu_fingerprint()?)
     }
+
+    #[cfg(guest_arch = "aarch64")]
+    fn probe_cpu(
+        &self,
+        params: &[(&str, &str)],
+    ) -> anyhow::Result<cpu_profile::fingerprint::BackendCpuFingerprint> {
+        crate::reject_fingerprint_params("kvm", params)?;
+        let kvm = open_kvm().context("KVM is not available")?;
+        Ok(virt_kvm::Kvm::from_kvm(kvm.into())?
+            .cpu_fingerprint()?
+            .into())
+    }
 }
 
 fn open_kvm() -> std::io::Result<fs_err::File> {

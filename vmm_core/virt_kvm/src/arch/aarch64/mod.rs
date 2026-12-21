@@ -9,6 +9,10 @@
 
 #![expect(dead_code)]
 
+mod time_abi;
+
+pub(crate) use time_abi::KvmTimeAbi;
+
 use crate::KvmError;
 use crate::KvmPartition;
 use crate::KvmPartitionInner;
@@ -800,6 +804,10 @@ impl virt::ProtoPartition for KvmProtoPartition<'_> {
                 })?;
         }
 
+        if let Some(config) = &self.config.time_abi {
+            time_abi::configure(&self.vm, self.config.processor_topology.vp_count(), config)?;
+        }
+
         // Set up the GIC device matching the topology's GIC version.
         let gic_device = match self.config.processor_topology.gic_version() {
             GicVersion::V3 {
@@ -842,6 +850,10 @@ impl virt::ProtoPartition for KvmProtoPartition<'_> {
         };
 
         let partition = Arc::new(KvmPartitionInner {
+            time_abi: self.config.time_abi.map(|config| KvmTimeAbi {
+                config,
+                ipa_size: self.ipa_size,
+            }),
             kvm: self.vm,
             memory: Default::default(),
             memory_backing_mode: KvmMemoryBackingMode::Userspace,
@@ -898,6 +910,11 @@ impl virt::ProtoPartition for KvmProtoPartition<'_> {
 }
 
 impl virt::Partition for KvmPartition {
+    fn time_abi(&self) -> Option<&dyn virt::time_abi::TimeAbiBackend> {
+        self.inner.time_abi.as_ref()?;
+        Some(&*self.inner)
+    }
+
     fn initial_vp_state_source(&self) -> virt::InitialVpStateSource {
         virt::InitialVpStateSource::Registers
     }
@@ -1161,14 +1178,7 @@ impl virt::Hypervisor for Kvm {
             }
         }
 
-        let ipa_size = match self
-            .kvm
-            .check_extension(KVM_CAP_ARM_VM_IPA_SIZE)
-            .map_err(kvm::Error::CheckExtension)?
-        {
-            v if v > 0 => v as u8,
-            _ => 40,
-        };
+        let ipa_size = self.ipa_size()?;
 
         let vm = self.kvm.new_vm(kvm::VmType::Default)?;
 

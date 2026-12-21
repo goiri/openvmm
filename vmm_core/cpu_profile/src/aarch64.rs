@@ -85,10 +85,14 @@ fn catalog() -> Result<&'static [CatalogEntry], Error> {
     static CATALOG: OnceLock<Result<Vec<CatalogEntry>, Error>> = OnceLock::new();
     CATALOG
         .get_or_init(|| {
-            [include_str!("../profiles/qualcomm.oryon-x1.v1.json")]
-                .into_iter()
-                .map(load_catalog_entry)
-                .collect()
+            [
+                include_str!("../profiles/qualcomm.oryon-x1.v1.json"),
+                include_str!("../profiles/nvidia.vera.v1.json"),
+                include_str!("../profiles/arm.neoverse-v3.v1.json"),
+            ]
+            .into_iter()
+            .map(load_catalog_entry)
+            .collect()
         })
         .as_ref()
         .map(Vec::as_slice)
@@ -240,6 +244,11 @@ pub struct Fingerprint {
     /// programming. This backend limit is not architectural PARange or CPU
     /// identity; admission reads back the profile-configured width separately.
     pub backend_usable_gpa_bits: u32,
+}
+
+/// Architectural ID registers required by the ARM profile schema.
+pub fn id_registers() -> impl Iterator<Item = SystemReg> {
+    REGISTERS.iter().map(|&(register, _)| register)
 }
 
 const REGISTERS: [(SystemReg, &str); 15] = [
@@ -801,6 +810,34 @@ mod tests {
         let mut edited: serde_json::Value = serde_json::from_str(json).unwrap();
         edited["host_match"]["mask"] = serde_json::json!("0x0000000000000000");
         assert!(load_catalog_entry(&edited.to_string()).is_err());
+    }
+
+    #[test]
+    fn kvm_profiles_require_the_exact_model_and_exclude_nested_levels() {
+        for (midr, id) in [
+            (0x4e0f0100, "nvidia.vera.v1"),
+            (0x410fd841, "arm.neoverse-v3.v1"),
+        ] {
+            let mut n = native();
+            n.midr = midr;
+            let profile = select(crate::AUTO, &n).unwrap();
+            assert_eq!(profile.id, id);
+            n.registers = profile.id_registers.clone();
+            let pfr = n
+                .registers
+                .iter_mut()
+                .find(|r| r.register == SystemReg::ID_AA64PFR0_EL1)
+                .unwrap();
+            assert_eq!(pfr.value & 0xff00, 0);
+            pfr.value |= 0x1100;
+            assert_eq!(
+                select(crate::HOST, &n).unwrap().id_registers,
+                profile.id_registers
+            );
+            n.midr ^= 0x10;
+            assert!(select(crate::HOST, &n).is_err());
+            assert!(select(id, &n).is_err());
+        }
     }
 
     #[test]
