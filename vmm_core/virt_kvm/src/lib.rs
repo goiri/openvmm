@@ -118,7 +118,6 @@ pub enum KvmError {
     #[cfg(guest_arch = "x86_64")]
     #[error("failed to compute topology cpuid")]
     TopologyCpuid(#[source] virt::x86::topology::UnknownVendor),
-    #[cfg(guest_arch = "x86_64")]
     #[error(transparent)]
     TimeAbi(#[from] virt::time_abi::TimeAbiError),
     #[cfg(guest_arch = "x86_64")]
@@ -240,7 +239,6 @@ struct KvmPartitionInner {
     synic_ports: virt::synic::SynicPortMap,
     /// The NVX time ABI state, for a partition built with a time ABI
     /// configuration.
-    #[cfg(guest_arch = "x86_64")]
     #[inspect(skip)]
     time_abi: Option<arch::KvmTimeAbi>,
 }
