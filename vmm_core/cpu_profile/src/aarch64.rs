@@ -89,6 +89,7 @@ fn catalog() -> Result<&'static [CatalogEntry], Error> {
                 include_str!("../profiles/qualcomm.oryon-x1.v1.json"),
                 include_str!("../profiles/nvidia.vera.v1.json"),
                 include_str!("../profiles/arm.neoverse-v3.v1.json"),
+                include_str!("../profiles/arm.neoverse-v2.v1.json"),
             ]
             .into_iter()
             .map(load_catalog_entry)
@@ -817,6 +818,7 @@ mod tests {
         for (midr, id) in [
             (0x4e0f0100, "nvidia.vera.v1"),
             (0x410fd841, "arm.neoverse-v3.v1"),
+            (0x410fd4f0, "arm.neoverse-v2.v1"),
         ] {
             let mut n = native();
             n.midr = midr;
